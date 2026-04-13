@@ -1,0 +1,45 @@
+sc:
+  errors:
+    validation-error-code: AUTH_VALIDATION
+    constraint-violation-error-code: AUTH_VALIDATION
+  flyway:
+    repair-before-migrate: ${SC_FLYWAY_REPAIR_BEFORE_MIGRATE:true}
+
+server:
+  port: 8081
+
+spring:
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/auth}
+    username: ${SPRING_DATASOURCE_USERNAME:smartcourier}
+    password: ${SPRING_DATASOURCE_PASSWORD:smartcourier123}
+    driver-class-name: org.postgresql.Driver
+
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: true
+  jooq:
+    sql-dialect: POSTGRES
+  kafka:
+    bootstrap-servers: ${SPRING_KAFKA_BOOTSTRAP_SERVERS:localhost:29092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      properties:
+        spring.json.add.type.headers: false
+
+jwt:
+  secret: ${JWT_SECRET:404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}
+  access-token-expiry-ms: 900000      # 15 minutes
+  refresh-token-expiry-ms: 604800000  # 7 days
+
+auth:
+  cookie:
+    secure: ${AUTH_COOKIE_SECURE:false}
+
+logging:
+  file:
+    name: ${AUTH_LOG_FILE:logs/auth-service.log}
+  level:
+    org.sc.authservice: INFO

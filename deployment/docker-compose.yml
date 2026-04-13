@@ -1,0 +1,413 @@
+# SmartCourier Pro — Infrastructure
+# docker compose -f infrastructure/docker-compose.yml up -d
+
+networks:
+  smartcourier-net:
+    driver: bridge
+
+volumes:
+  postgres-data:
+  kafka-data:
+  prometheus-data:
+  redis-data:
+
+
+services:
+
+  # ─────────────────── PostgreSQL ───────────────────
+  postgres:
+    image: postgres:16-alpine
+    container_name: smartcourier-postgres
+    environment:
+      POSTGRES_USER: smartcourier
+      POSTGRES_PASSWORD: smartcourier123
+      POSTGRES_DB: smartcourier
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./init-db.sql:/docker-entrypoint-initdb.d/init-db.sql
+    ports:
+      - "5432:5432"
+    networks:
+      - smartcourier-net
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U smartcourier -d smartcourier" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ─────────────────── pgAdmin ───────────────────
+  pgadmin:
+    image: dpage/pgadmin4:8.11
+    container_name: smartcourier-pgadmin
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@smartcourier.com
+      PGADMIN_DEFAULT_PASSWORD: admin
+    ports:
+      - "5050:80"
+    networks:
+      - smartcourier-net
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # ─────────────────── Zookeeper ───────────────────
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.6.1
+    container_name: smartcourier-zookeeper
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+      ZOOKEEPER_4LW_COMMANDS_WHITELIST: 'ruok'
+    networks:
+      - smartcourier-net
+    healthcheck:
+      test: [ "CMD-SHELL", "zkServer.sh status || exit 1" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  # ─────────────────── Kafka ───────────────────
+  kafka:
+    image: confluentinc/cp-kafka:7.6.1
+    container_name: smartcourier-kafka
+    depends_on:
+      - zookeeper
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,PLAINTEXT_HOST://localhost:29092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+    ports:
+      - "29092:29092"
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    networks:
+      - smartcourier-net
+    healthcheck:
+      test: [ "CMD-SHELL", "kafka-topics --bootstrap-server localhost:9092 --list || exit 1" ]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+
+  # ─────────────────── Kafka UI ───────────────────
+  kafka-ui:
+    image: provectuslabs/kafka-ui:latest
+    container_name: smartcourier-kafka-ui
+    depends_on:
+      kafka:
+        condition: service_healthy
+    ports:
+      - "8090:8080"
+    environment:
+      KAFKA_CLUSTERS_0_NAME: local
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:9092
+    networks:
+      - smartcourier-net
+
+  # ─────────────────── Zipkin ───────────────────
+  zipkin:
+    image: openzipkin/zipkin:3.4
+    container_name: smartcourier-zipkin
+    ports:
+      - "9411:9411"
+    networks:
+      - smartcourier-net
+
+  # ─────────────────── Prometheus ───────────────────
+  prometheus:
+    image: prom/prometheus:v2.53.0
+    container_name: smartcourier-prometheus
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml
+      - prometheus-data:/prometheus
+    ports:
+      # Host:container — UI http://localhost:9095 (Prometheus listens on 9090 inside the container)
+      - "9095:9090"
+    networks:
+      - smartcourier-net
+
+  # ─────────────────── Eureka Server ───────────────────
+  registry:
+    build:
+      context: ../registry
+      dockerfile: Dockerfile
+    container_name: smartcourier-registry
+    ports:
+      - "8761:8761"
+    environment:
+      EUREKA_INSTANCE_HOSTNAME: registry
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://registry:8761/eureka/
+      MANAGEMENT_ZIPKIN_TRACING_ENDPOINT: http://zipkin:9411/api/v2/spans
+      JAVA_OPTS: "-Xmx256m -Xms128m"
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+    networks:
+      - smartcourier-net
+    healthcheck:
+      test: [ "CMD-SHELL", "curl -f http://localhost:8761/actuator/health || exit 1" ]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+
+  # ─────────────────── Config Server ───────────────────
+  config-server:
+    build:
+      context: ../config-server
+      dockerfile: Dockerfile
+    container_name: smartcourier-config
+    depends_on:
+      registry:
+        condition: service_healthy
+    environment:
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://registry:8761/eureka/
+      JAVA_OPTS: "-Xmx256m -Xms128m"
+    ports:
+      - "8888:8888"
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+    networks:
+      - smartcourier-net
+    healthcheck:
+      test: [ "CMD-SHELL", "curl -f http://localhost:8888/actuator/health || exit 1" ]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+
+  # ─────────────────── API Gateway ───────────────────
+  gateway:
+    build:
+      context: ../gateway
+      dockerfile: Dockerfile
+    container_name: smartcourier-gateway
+    depends_on:
+      registry:
+        condition: service_healthy
+      config-server:
+        condition: service_healthy
+    ports:
+      - "8080:8080"
+      - "18081:18081"
+    environment:
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://registry:8761/eureka/
+      SPRING_CONFIG_IMPORT: configserver:http://config-server:8888
+      JWT_SECRET: 404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970
+      MANAGEMENT_ZIPKIN_TRACING_ENDPOINT: http://zipkin:9411/api/v2/spans
+      MANAGEMENT_SERVER_PORT: "18081"
+      JAVA_OPTS: "-Xmx256m -Xms128m"
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+    networks:
+      - smartcourier-net
+
+  # ─────────────────── Auth Service ───────────────────
+  auth-service:
+    build:
+      context: ../auth-service
+      dockerfile: Dockerfile
+    container_name: smartcourier-auth
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      registry:
+        condition: service_healthy
+      config-server:
+        condition: service_healthy
+    ports:
+      - "8081:8081"
+    environment:
+      CONFIG_SERVER_URI: http://config-server:8888
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/auth
+      SPRING_DATASOURCE_USERNAME: smartcourier
+      SPRING_DATASOURCE_PASSWORD: smartcourier123
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://registry:8761/eureka/
+      SPRING_CONFIG_IMPORT: configserver:http://config-server:8888
+      JWT_SECRET: 404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970
+      MANAGEMENT_ZIPKIN_TRACING_ENDPOINT: http://zipkin:9411/api/v2/spans
+      AUTH_LOG_FILE: /app/logs/auth-service.log
+      JAVA_OPTS: "-Xmx256m -Xms128m"
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+    volumes:
+      - ../auth-service/logs:/app/logs
+    networks:
+      - smartcourier-net
+  # ─────────────────── Order Service ───────────────────
+  order-service:
+    build:
+      context: ../order-service
+      dockerfile: Dockerfile
+    container_name: smartcourier-order
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      registry:
+        condition: service_healthy
+      config-server:
+        condition: service_healthy
+    ports:
+      - "8082:8082"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/orders
+      SPRING_DATASOURCE_USERNAME: smartcourier
+      SPRING_DATASOURCE_PASSWORD: smartcourier123
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://registry:8761/eureka/
+      # Stable Docker DNS name for the gateway load-balancer (avoids bad instance URLs when IP registration misbehaves).
+      EUREKA_INSTANCE_HOSTNAME: order-service
+      EUREKA_INSTANCE_PREFER_IP_ADDRESS: "false"
+      SPRING_CONFIG_IMPORT: configserver:http://config-server:8888
+      JWT_SECRET: 404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970
+      MANAGEMENT_ZIPKIN_TRACING_ENDPOINT: http://zipkin:9411/api/v2/spans
+      JAVA_OPTS: "-Xmx256m -Xms128m"
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+    networks:
+      - smartcourier-net
+  # ─────────────────── Pricing Service ───────────────────
+  pricing-service:
+    build:
+      context: ../pricing-service
+      dockerfile: Dockerfile
+    container_name: smartcourier-pricing
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      registry:
+        condition: service_healthy
+      config-server:
+        condition: service_healthy
+    ports:
+      - "8083:8083"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/pricing
+      SPRING_DATASOURCE_USERNAME: smartcourier
+      SPRING_DATASOURCE_PASSWORD: smartcourier123
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      SPRING_DATA_REDIS_HOST: redis
+      SPRING_DATA_REDIS_PORT: 6379
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://registry:8761/eureka/
+      SPRING_CONFIG_IMPORT: configserver:http://config-server:8888
+      JWT_SECRET: 404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970
+      MANAGEMENT_ZIPKIN_TRACING_ENDPOINT: http://zipkin:9411/api/v2/spans
+      JAVA_OPTS: "-Xmx256m -Xms128m"
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+    networks:
+      - smartcourier-net
+  # ─────────────────── Shipment Service ───────────────────
+  shipment-service:
+    build:
+      context: ../shipment-service
+      dockerfile: Dockerfile
+    container_name: smartcourier-shipment
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      registry:
+        condition: service_healthy
+      config-server:
+        condition: service_healthy
+    ports:
+      - "8084:8084"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/shipment
+      SPRING_DATASOURCE_USERNAME: smartcourier
+      SPRING_DATASOURCE_PASSWORD: smartcourier123
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://registry:8761/eureka/
+      SPRING_CONFIG_IMPORT: configserver:http://config-server:8888
+      MANAGEMENT_ZIPKIN_TRACING_ENDPOINT: http://zipkin:9411/api/v2/spans
+      JAVA_OPTS: "-Xmx256m -Xms128m"
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+    networks:
+      - smartcourier-net
+
+  # ─────────────────── Notification Service ───────────────────
+  notification-service:
+    build:
+      context: ../notification-service
+      dockerfile: Dockerfile
+    container_name: smartcourier-notification
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      registry:
+        condition: service_healthy
+      config-server:
+        condition: service_healthy
+    ports:
+      - "8085:8085"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/notification
+      SPRING_DATASOURCE_USERNAME: smartcourier
+      SPRING_DATASOURCE_PASSWORD: smartcourier123
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://registry:8761/eureka/
+      SPRING_CONFIG_IMPORT: configserver:http://config-server:8888
+      MANAGEMENT_ZIPKIN_TRACING_ENDPOINT: http://zipkin:9411/api/v2/spans
+      JAVA_OPTS: "-Xmx256m -Xms128m"
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+    networks:
+      - smartcourier-net
+
+  redis:
+    image: redis:7-alpine
+    container_name: smartcourier-redis
+    ports:
+      - "6379:6379"
+    networks:
+      - smartcourier-net
+    volumes:
+      - redis-data:/data
+    command: [ "redis-server", "--appendonly", "yes" ]
+    healthcheck:
+      test: [ "CMD", "redis-cli", "ping" ]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+
+  redis-insight:
+    image: redis/redisinsight:latest
+    container_name: smartcourier-redis-insight
+    ports:
+      - "5540:5540"
+    networks:
+      - smartcourier-net
+    depends_on:
+      - redis

@@ -1,0 +1,19 @@
+package org.sc.authservice;
+
+import org.sc.common.logging.LoggingBootstrap;
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.cloud.client.discovery.EnableDiscoveryClient;
+import org.springframework.scheduling.annotation.EnableScheduling;
+
+@SpringBootApplication
+@EnableDiscoveryClient
+@EnableScheduling
+public class AuthServiceApplication {
+
+    public static void main(String[] args) {
+        LoggingBootstrap.configureFileTargetEarly("auth-service");
+        SpringApplication.run(AuthServiceApplication.class, args);
+    }
+
+}

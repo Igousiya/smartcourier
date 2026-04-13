@@ -1,0 +1,9 @@
+spring:
+  application:
+    name: api-gateway
+  config:
+    import: optional:configserver:${CONFIG_SERVER_URI:http://localhost:8888}
+  autoconfigure:
+    # Keep local fallback for tests/dev runs where Config Server is disabled.
+    exclude:
+      - org.sc.common.error.ErrorHandlingAutoConfiguration

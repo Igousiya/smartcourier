@@ -1,0 +1,54 @@
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_CLIENT_SERVICEURL_DEFAULTZONE:http://localhost:8761/eureka/}
+  instance:
+    prefer-ip-address: ${EUREKA_INSTANCE_PREFER_IP_ADDRESS:true}
+    hostname: ${EUREKA_INSTANCE_HOSTNAME:localhost}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      show-details: always
+  tracing:
+    enabled: true
+    sampling:
+      probability: ${TRACING_SAMPLING_PROBABILITY:1.0}
+  zipkin:
+    tracing:
+      endpoint: ${MANAGEMENT_ZIPKIN_TRACING_ENDPOINT:http://localhost:9411/api/v2/spans}
+ 
+server:
+  forward-headers-strategy: framework
+ 
+spring:
+  mvc:
+    cors:
+      configs:
+        '[/**]':
+          allowedOrigins: "http://localhost:8080"
+          allowedMethods: "*"
+          allowedHeaders: "*"
+          allowCredentials: true
+
+springdoc:
+  servers:
+    - url: http://localhost:8080
+      description: API Gateway
+
+# Standard success envelope for servlet services (see common-errors ApiSuccessResponse). Disable per client via sc.api.envelope.enabled=false.
+sc:
+  api:
+    envelope:
+      enabled: true
+      include-message: true
+
+logging:
+  pattern:
+    level: "%5p [${spring.application.name:},%X{traceId:-},%X{spanId:-}]"
+    # File lines include trace/span IDs when Micrometer tracing + Brave propagate context (Zipkin UI).
+    file: "%d{yyyy-MM-dd'T'HH:mm:ss.SSSXXX} %5p --- [%t] [%X{traceId:-},%X{spanId:-}] %-40.40logger{39} : %m%n%wEx"

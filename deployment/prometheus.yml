@@ -1,0 +1,45 @@
+# Use with: docker compose -f deployment/docker-compose.yml up -d
+# Prometheus UI (from host): http://localhost:9095
+# Targets use Docker Compose *service names* — they only resolve inside smartcourier-net.
+# If you run Prometheus on the host with this file, replace each host with localhost
+# and the published port (e.g. gateway metrics -> localhost:18081, app traffic -> 8080).
+
+global:
+  scrape_interval: 15s
+
+scrape_configs:
+  - job_name: prometheus
+    static_configs:
+      # Self-monitoring: correct from inside the Prometheus container
+      - targets: ["localhost:9090"]
+
+  - job_name: gateway
+    metrics_path: /actuator/prometheus
+    static_configs:
+      # Gateway actuator is on management port (see api-gateway.yml); port 8080 would route /actuator/* via discovery locator.
+      - targets: ["gateway:18081"]
+
+  - job_name: auth-service
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["auth-service:8081"]
+
+  - job_name: order-service
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["order-service:8082"]
+
+  - job_name: pricing-service
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["pricing-service:8083"]
+
+  - job_name: shipment-service
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["shipment-service:8084"]
+
+  - job_name: notification-service
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["notification-service:8085"]

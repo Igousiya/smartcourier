@@ -1,0 +1,2 @@
+org.sc.common.error.ErrorHandlingAutoConfiguration
+org.sc.common.api.ApiEnvelopeAutoConfiguration

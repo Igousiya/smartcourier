@@ -1,0 +1,101 @@
+sc:
+  errors:
+    validation-error-code: REQUEST_VALIDATION
+    constraint-violation-error-code: CONSTRAINT_VIOLATION
+  pricing:
+    route:
+      distance-mode: HAVERSINE
+      mock-distance-divisor: 800
+      base-fare-minor: 5000
+      per-km-minor: 1200
+      per-kg-minor: 800
+      surge-multiplier: 1.0
+      advanced-pricing-enabled: true
+      fallback-distance-km: 25.0
+      cache-ttl: 10m
+      currency: INR
+    rate-limit:
+      enabled: true
+      capacity: 10
+      refill-minutes: 1
+      bucket-cache-max-entries: 50000
+      bucket-idle-ttl-minutes: 30
+
+server:
+  port: 8083
+
+spring:
+  data:
+    redis:
+      host: ${SPRING_DATA_REDIS_HOST:localhost}
+      port: ${SPRING_DATA_REDIS_PORT:6379}
+  cache:
+    type: redis
+
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/pricing}
+    username: ${SPRING_DATASOURCE_USERNAME:smartcourier}
+    password: ${SPRING_DATASOURCE_PASSWORD:smartcourier123}
+    driver-class-name: org.postgresql.Driver
+
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: true
+  jooq:
+    sql-dialect: POSTGRES
+  kafka:
+    bootstrap-servers: ${SPRING_KAFKA_BOOTSTRAP_SERVERS:localhost:29092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      properties:
+        spring.json.add.type.headers: false
+    consumer:
+      group-id: pricing-service-group
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.ErrorHandlingDeserializer
+      properties:
+        spring.deserializer.value.delegate.class: org.apache.kafka.common.serialization.StringDeserializer
+        spring.json.trusted.packages: "*"
+
+jwt:
+  secret: ${JWT_SECRET:404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics
+  metrics:
+    tags:
+      application: ${spring.application.name}
+
+resilience4j:
+  circuitbreaker:
+    instances:
+      defaultOutbound:
+        registerHealthIndicator: true
+        slidingWindowSize: 20
+        failureRateThreshold: 50
+        waitDurationInOpenState: 10s
+  timelimiter:
+    instances:
+      defaultOutbound:
+        timeoutDuration: 10s
+        cancelRunningFuture: true
+  retry:
+    instances:
+      defaultOutbound:
+        maxAttempts: 3
+        waitDuration: 500ms
+
+logging:
+  level:
+    org.sc.pricingservice: INFO
+    org.sc.pricingservice.route: INFO
+  file:
+    name: ${PRICING_LOG_FILE:logs/pricing-service.log}
+  pattern:
+    correlation: "[${spring.application.name:},%X{traceId:-},%X{spanId:-}]"

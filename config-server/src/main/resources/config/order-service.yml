@@ -1,0 +1,74 @@
+sc:
+  errors:
+    validation-error-code: ORD_VALIDATION
+    constraint-violation-error-code: ORD_VALIDATION
+
+# Consumed by order-service after notification-service relays shipment payloads from shipment.updated.
+orders:
+  shipment-sync-topic: order.sync.from-shipment
+
+server:
+  port: 8082
+
+spring:
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/orders}
+    username: ${SPRING_DATASOURCE_USERNAME:smartcourier}
+    password: ${SPRING_DATASOURCE_PASSWORD:smartcourier123}
+    driver-class-name: org.postgresql.Driver
+
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: true
+  jooq:
+    sql-dialect: POSTGRES
+    render-name-case: lower
+    render-quoted-names: never
+  kafka:
+    bootstrap-servers: ${SPRING_KAFKA_BOOTSTRAP_SERVERS:localhost:29092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      properties:
+        spring.json.add.type.headers: false
+    consumer:
+      group-id: order-service-group
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.ErrorHandlingDeserializer
+      properties:
+        spring.deserializer.value.delegate.class: org.apache.kafka.common.serialization.StringDeserializer
+        spring.json.trusted.packages: "*"
+
+jwt:
+  secret: ${JWT_SECRET:404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}
+
+logging:
+  level:
+    org.sc.orderservice: INFO
+  file:
+    name: ${ORDER_LOG_FILE:logs/order-service.log}
+
+resilience4j:
+  circuitbreaker:
+    instances:
+      pricingService:
+        registerHealthIndicator: true
+        slidingWindowSize: 10
+        permittedNumberOfCallsInHalfOpenState: 3
+        slidingWindowType: COUNT_BASED
+        minimumNumberOfCalls: 5
+        waitDurationInOpenState: 5s
+        failureRateThreshold: 50
+        eventConsumerBufferSize: 10
+  timelimiter:
+    instances:
+      pricingService:
+        timeoutDuration: 15s
+        cancelRunningFuture: true
+  retry:
+    instances:
+      pricingService:
+        maxAttempts: 3
+        waitDuration: 1s
