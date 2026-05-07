@@ -36,3 +36,30 @@ CREATE TABLE processed_events (
 CREATE INDEX idx_tariffs_effective_from ON tariffs (effective_from DESC);
 CREATE INDEX idx_pricing_outbox_published ON pricing_outbox (published);
 CREATE INDEX idx_price_history_order_id ON price_history (order_id);
+
+CREATE TABLE route_pricing_quote (
+    id UUID PRIMARY KEY,
+    user_id UUID NOT NULL,
+    sender_name VARCHAR(200) NOT NULL,
+    sender_phone VARCHAR(32) NOT NULL,
+    sender_address VARCHAR(2000) NOT NULL,
+    sender_pincode VARCHAR(6) NOT NULL,
+    receiver_name VARCHAR(200) NOT NULL,
+    receiver_phone VARCHAR(32) NOT NULL,
+    receiver_address VARCHAR(2000) NOT NULL,
+    receiver_pincode VARCHAR(6) NOT NULL,
+    weight_kg DECIMAL(10, 2) NOT NULL,
+    distance_km DOUBLE NOT NULL,
+    distance_mode VARCHAR(32) NOT NULL,
+    distance_charge_minor BIGINT NOT NULL,
+    weight_charge_minor BIGINT NOT NULL,
+    total_minor BIGINT NOT NULL,
+    currency VARCHAR(8) NOT NULL DEFAULT 'INR',
+    surge_applied BOOLEAN NOT NULL DEFAULT FALSE,
+    surge_multiplier_effective DECIMAL(10, 4),
+    served_from_cache BOOLEAN NOT NULL DEFAULT FALSE,
+    distance_fallback_used BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX idx_route_pricing_quote_user_created ON route_pricing_quote (user_id, created_at DESC);

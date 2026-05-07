@@ -57,6 +57,19 @@ public class NotificationController {
         return ResponseEntity.ok(notificationService.list(userId, page, size));
     }
 
+    @GetMapping("/{id}")
+    @PreAuthorize("isAuthenticated()")
+    @Operation(
+            summary = "Get notification by id",
+            description =
+                    "Returns one notification row. Non-admin callers may only load notifications addressed to them "
+                            + "(matching recipient user id). **ADMIN** may load any notification.")
+    @ApiSuccessMetadata(code = "NOTIFICATION_GET", message = "")
+    public ResponseEntity<NotificationDtos.NotificationResponse> getById(
+            @Parameter(description = "Notification id") @PathVariable UUID id) {
+        return ResponseEntity.ok(notificationService.getById(id));
+    }
+
     @GetMapping("/for-order/{orderId}")
     @PreAuthorize("isAuthenticated()")
     @Operation(
@@ -83,6 +96,13 @@ public class NotificationController {
     public ResponseEntity<NotificationDtos.OrderNotificationResponse> byOrder(
             @Parameter(description = "Order id") @PathVariable UUID orderId) {
         return ResponseEntity.ok(notificationService.lookupByOrderId(orderId));
+    }
+
+    @GetMapping("/unread-count")
+    @PreAuthorize("isAuthenticated()")
+    @Operation(summary = "Unread notification count", description = "Returns the number of unread notifications for the current user. Always 0 for admins.")
+    public ResponseEntity<java.util.Map<String, Long>> unreadCount() {
+        return ResponseEntity.ok(java.util.Map.of("count", notificationService.getUnreadCount()));
     }
 
     @PostMapping("/{id}/read")

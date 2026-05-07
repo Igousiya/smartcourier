@@ -21,6 +21,10 @@ CREATE TABLE orders (
     price_minor BIGINT,
     currency VARCHAR(16) DEFAULT 'INR',
     version INTEGER NOT NULL DEFAULT 1,
+    sender_name VARCHAR(255) NOT NULL,
+    sender_phone VARCHAR(32) NOT NULL,
+    receiver_name VARCHAR(255) NOT NULL,
+    receiver_phone VARCHAR(32) NOT NULL,
     CONSTRAINT fk_orders_customer FOREIGN KEY (customer_id) REFERENCES customers (id)
 );
 

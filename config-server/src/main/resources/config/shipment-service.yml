@@ -45,6 +45,8 @@ sc:
   errors:
     validation-error-code: REQUEST_VALIDATION
     constraint-violation-error-code: CONSTRAINT_VIOLATION
+  flyway:
+    repair-before-migrate: ${SC_FLYWAY_REPAIR_BEFORE_MIGRATE:true}
 
 shipment:
   assignment:

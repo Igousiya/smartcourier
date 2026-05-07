@@ -7,6 +7,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.kafka.test.context.EmbeddedKafka;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.PostgreSQLContainer;
@@ -14,7 +15,11 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
 
+import java.util.UUID;
+
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -69,5 +74,26 @@ class PricingCalculatePublicIntegrationTest {
                 .andExpect(jsonPath("$.code").value("OK"))
                 .andExpect(jsonPath("$.data.sourcePincode").value("560001"))
                 .andExpect(jsonPath("$.data.destinationPincode").value("110009"));
+    }
+
+    @Test
+    void calculatePrivate_withJwt_returnsQuoteIdAndPricing() throws Exception {
+        UUID sub = UUID.fromString("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee");
+        String json =
+                "{\"sender\":{\"name\":\"Asha Kumar\",\"phone\":\"+919876543210\",\"address\":\"BTM Layout\","
+                        + "\"pincode\":\"560001\"},"
+                        + "\"receiver\":{\"name\":\"Ravi Singh\",\"phone\":\"+919811122233\",\"address\":\"Connaught Place\","
+                        + "\"pincode\":\"110009\"},"
+                        + "\"weightKg\":1.0}";
+        mockMvc.perform(
+                        post("/api/v1/pricing/calculate")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(json)
+                                .with(jwt().jwt(j -> j.subject(sub.toString()))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value(200))
+                .andExpect(jsonPath("$.data.quoteId").exists())
+                .andExpect(jsonPath("$.data.pricing.sourcePincode").value("560001"))
+                .andExpect(jsonPath("$.data.pricing.destinationPincode").value("110009"));
     }
 }

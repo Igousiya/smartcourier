@@ -114,6 +114,21 @@ public class NotificationService {
         return pageOf(rows, p, safeSize, total);
     }
 
+    /**
+     * Returns a single notification by id. Administrators may read any row; other users only their own
+     * ({@code user_id} must match the authenticated user).
+     */
+    public NotificationDtos.NotificationResponse getById(UUID id) {
+        StoredNotification row = notifications.findById(id).orElseThrow(() -> NotificationProblems.notificationNotFound(id));
+        if (!security.isAdmin()) {
+            UUID me = security.currentUserId();
+            if (!row.userId().equals(me)) {
+                throw NotificationProblems.notificationNotFound(id);
+            }
+        }
+        return map(row);
+    }
+
     public NotificationDtos.OrderNotificationResponse lookupByOrderId(UUID orderId) {
         UUID me = security.currentUserId();
         Optional<StoredNotification> row = notifications.findLatestByUserIdAndOrderId(me, orderId);
@@ -129,6 +144,12 @@ public class NotificationService {
                 .notification(null)
                 .message("No notification is linked to this order for your account.")
                 .build();
+    }
+
+    public long getUnreadCount() {
+        if (security.isAdmin()) return 0L;
+        UUID me = security.currentUserId();
+        return notifications.countUnreadForUser(me);
     }
 
     @Transactional
@@ -255,16 +276,33 @@ public class NotificationService {
 
     public static Map<String, String> pricingVars(UUID orderId, BigDecimal price) {
         Map<String, String> m = new HashMap<>();
-        m.put("orderId", orderId != null ? orderId.toString() : "");
-        m.put("price", price != null ? price.toPlainString() : "");
+        // orderId intentionally omitted from template vars — not displayed in consumer-facing copy.
+        String formatted = price != null
+                ? String.format("%.2f", price.doubleValue())
+                : "—";
+        m.put("price", formatted);
         return m;
     }
 
     public static Map<String, String> shipmentVars(UUID shipmentId, UUID orderId, String status) {
         Map<String, String> m = new HashMap<>();
-        m.put("shipmentId", shipmentId != null ? shipmentId.toString() : "");
-        m.put("orderId", orderId != null ? orderId.toString() : "");
+        // Raw UUIDs intentionally omitted from consumer-facing template variables.
         m.put("status", status != null ? status : "");
+        m.put("statusLabel", toStatusLabel(status));
         return m;
+    }
+
+    /**
+     * Converts an internal shipment status code to a readable phrase used in the generic
+     * {@code SHIPMENT_UPDATED} fallback template ({{statusLabel}} placeholder).
+     */
+    private static String toStatusLabel(String status) {
+        return switch ((status != null ? status.trim().toUpperCase() : "")) {
+            case "ASSIGNED"   -> "courier assigned";
+            case "PICKED_UP"  -> "parcel picked up";
+            case "IN_TRANSIT" -> "in transit";
+            case "DELIVERED"  -> "delivered";
+            default           -> status != null ? status.toLowerCase().replace('_', ' ') : "updated";
+        };
     }
 }

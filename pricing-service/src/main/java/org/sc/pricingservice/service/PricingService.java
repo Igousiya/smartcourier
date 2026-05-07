@@ -5,9 +5,11 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jooq.DSLContext;
 import org.jooq.JSON;
+import org.sc.pricingservice.config.PricingRouteProperties;
 import org.sc.pricingservice.jooq.tables.pojos.Tariffs;
 import org.sc.pricingservice.jooq.tables.records.PriceHistoryRecord;
 import org.sc.pricingservice.jooq.tables.records.PricingOutboxRecord;
+import org.sc.pricingservice.util.IndiaPincodeGeoModel;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -28,17 +30,29 @@ public class PricingService {
     private final DSLContext dsl;
     private final TariffService tariffService;
     private final ObjectMapper objectMapper;
+    private final IndiaPincodeGeoModel geoModel;
+    private final PricingRouteProperties routeProps;
 
     @Transactional
-    public void calculateAndPublishPrice(UUID orderId, UUID customerId, BigDecimal weightKg) {
+    public void calculateAndPublishPrice(
+            UUID orderId, UUID customerId, BigDecimal weightKg,
+            String pickupPincode, String dropoffPincode) {
         Tariffs tariff = tariffService.getLatestTariff();
         if (tariff == null) {
             log.error("No active tariff found for order {}", orderId);
             return;
         }
 
-        // Mock distance calculation (TODO: Integrate with a real distance service)
-        BigDecimal distanceKm = BigDecimal.valueOf(10.0);
+        BigDecimal distanceKm;
+        if (pickupPincode != null && !pickupPincode.isBlank()
+                && dropoffPincode != null && !dropoffPincode.isBlank()) {
+            double km = geoModel.distanceKm(pickupPincode.trim(), dropoffPincode.trim()).kilometers();
+            distanceKm = BigDecimal.valueOf(km);
+            log.info("Distance {} → {} = {} km", pickupPincode, dropoffPincode, km);
+        } else {
+            distanceKm = BigDecimal.valueOf(routeProps.getFallbackDistanceKm());
+            log.warn("No pincodes for order {}; using fallback distance {} km", orderId, distanceKm);
+        }
 
         long priceMinor = calculatePrice(tariff, weightKg, distanceKm);
 

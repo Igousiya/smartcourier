@@ -33,6 +33,7 @@ public class OpenApiConfig {
                                 **Endpoints**
                                 - `POST /api/v1/notifications/send` — enqueue/send (ADMIN or SYSTEM).
                                 - `GET /api/v1/notifications` — paginated list (`page` ≥ 0, `size` 1–100); omit `userId` for your own notifications (admins: omit to list all).
+                                - `GET /api/v1/notifications/{id}` — single notification by id (own rows for non-admins; **ADMIN** any row).
                                 - `GET /api/v1/notifications/for-order/{orderId}` — paginated notifications for that **order**, newest first (own rows for customers; all rows for that order when **ADMIN**).
                                 - `POST /api/v1/notifications/{orderId}` — latest notification for that **order** for the current user, or a fallback message.
                                 - `POST /api/v1/notifications/{id}/read` — mark read (authenticated; `id` is notification id).

@@ -29,6 +29,10 @@ This brings up PostgreSQL, Kafka (+ Zookeeper), Redis, Zipkin, Prometheus, Eurek
 | **Redis** | localhost:6379 | Pricing cache |
 | **Redis Insight** | http://localhost:5540 | Optional Redis UI |
 
+### Optional: React API tester UI
+
+The companion app **`smartcourier-ui`** (sibling folder next to this repo) calls this gateway. With Docker up, from `smartcourier-ui` run `npm install` and `npm run dev`, then open **http://localhost:5173** (Vite proxies `/api` to **http://localhost:8080** by default).
+
 ### Build and tests (local Maven)
 
 ```bash

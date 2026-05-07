@@ -140,8 +140,12 @@ class OrderServiceTest {
 
     private OrderRequest sampleRequest() {
         OrderRequest r = new OrderRequest();
+        r.setSenderName("Ravi Kumar");
+        r.setSenderPhone("+91 98765 43210");
         r.setPickupAddress("A");
         r.setPickupPincode("560001");
+        r.setReceiverName("Priya Sharma");
+        r.setReceiverPhone("+91 98111 22333");
         r.setDropoffAddress("B");
         r.setDropoffPincode("110009");
         r.setWeightKg(BigDecimal.ONE);
@@ -152,8 +156,12 @@ class OrderServiceTest {
         OrdersRecord rec = mock(OrdersRecord.class);
         when(rec.getId()).thenReturn(id);
         when(rec.getCustomerId()).thenReturn(custId);
+        when(rec.getSenderName()).thenReturn("Ravi Kumar");
+        when(rec.getSenderPhone()).thenReturn("+91 98765 43210");
         when(rec.getPickupAddress()).thenReturn("pick");
         when(rec.getPickupPincode()).thenReturn("560001");
+        when(rec.getReceiverName()).thenReturn("Priya Sharma");
+        when(rec.getReceiverPhone()).thenReturn("+91 98111 22333");
         when(rec.getDropoffAddress()).thenReturn("drop");
         when(rec.getDropoffPincode()).thenReturn("110009");
         when(rec.getWeightKg()).thenReturn(BigDecimal.ONE);

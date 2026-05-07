@@ -6,14 +6,16 @@ sc:
     route:
       distance-mode: HAVERSINE
       mock-distance-divisor: 800
-      base-fare-minor: 5000
-      per-km-minor: 1200
-      per-kg-minor: 800
+      base-fare-minor: 4000     # ₹40 base handling fee
+      per-km-minor: 35          # ₹0.35 per km  (was ₹12 — caused wildly inflated cross-city quotes)
+      per-kg-minor: 500         # ₹5.00 per kg
       surge-multiplier: 1.0
       advanced-pricing-enabled: true
       fallback-distance-km: 25.0
       cache-ttl: 10m
       currency: INR
+      tax-rate-percent: 18.0
+      courier-share-percent: 65.0
     rate-limit:
       enabled: true
       capacity: 10

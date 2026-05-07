@@ -16,8 +16,12 @@ import java.util.UUID;
 public class OrderResponse {
     private UUID id;
     private UUID customerId;
+    private String senderName;
+    private String senderPhone;
     private String pickupAddress;
     private String pickupPincode;
+    private String receiverName;
+    private String receiverPhone;
     private String dropoffAddress;
     private String dropoffPincode;
     private BigDecimal weightKg;

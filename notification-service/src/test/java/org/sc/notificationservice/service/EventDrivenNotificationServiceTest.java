@@ -106,13 +106,12 @@ class EventDrivenNotificationServiceTest {
         verify(notificationService)
                 .createFromKafkaTemplate(
                         eq(customerId),
-                        eq("SHIPMENT_UPDATED"),
+                        eq("SHIPMENT_DELIVERED"),
                         vars.capture(),
                         eq("shipment.updated"),
                         eq(orderId));
         assertThat(vars.getValue())
-                .containsEntry("orderId", orderId.toString())
-                .containsEntry("shipmentId", shipmentId.toString())
-                .containsEntry("status", "DELIVERED");
+                .containsEntry("status", "DELIVERED")
+                .containsEntry("statusLabel", "delivered");
     }
 }

@@ -80,12 +80,16 @@ public class OrderService {
     }
 
     public OrderResponse getOrder(UUID id) {
-        if (isAdmin()) {
+        // Admin and couriers can read any order by id.
+        // Couriers need access to the order linked to their assigned shipment
+        // in order to display route addresses, weight, and fee estimates.
+        if (isAdmin() || isCourier()) {
             OrdersRecord record = dsl.selectFrom(ORDERS)
                     .where(ORDERS.ID.eq(id))
                     .fetchOne();
             return record != null ? mapToResponse(record) : null;
         }
+        // Customers: own orders only
         UUID customerId = resolveCustomerId();
         OrdersRecord record = dsl.selectFrom(ORDERS)
                 .where(ORDERS.ID.eq(id))
@@ -98,14 +102,12 @@ public class OrderService {
      * Returns current status for an order. Customer: own orders only; admin: any order.
      */
     public OrderStatusResponse getOrderStatus(UUID id) {
-        if (isAdmin()) {
+        if (isAdmin() || isCourier()) {
             var rec = dsl.select(ORDERS.ID, ORDERS.STATUS)
                     .from(ORDERS)
                     .where(ORDERS.ID.eq(id))
                     .fetchOne();
-            if (rec == null) {
-                return null;
-            }
+            if (rec == null) return null;
             return OrderStatusResponse.builder()
                     .orderId(rec.get(ORDERS.ID))
                     .status(rec.get(ORDERS.STATUS))
@@ -117,9 +119,7 @@ public class OrderService {
                 .where(ORDERS.ID.eq(id))
                 .and(ORDERS.CUSTOMER_ID.eq(customerId))
                 .fetchOne();
-        if (rec == null) {
-            return null;
-        }
+        if (rec == null) return null;
         return OrderStatusResponse.builder()
                 .orderId(rec.get(ORDERS.ID))
                 .status(rec.get(ORDERS.STATUS))
@@ -286,12 +286,23 @@ public class OrderService {
 
     private boolean isAdmin() {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-        if (auth == null) {
-            return false;
-        }
+        if (auth == null) return false;
         return auth.getAuthorities().stream()
                 .map(GrantedAuthority::getAuthority)
                 .anyMatch(a -> ADMIN_AUTHORITY.equals(a) || ("ROLE_" + ADMIN_AUTHORITY).equals(a));
+    }
+
+    /**
+     * Returns true when the caller holds the COURIER role.
+     * Couriers need read access to orders linked to their assigned shipments
+     * (e.g. to display order price and route details in their dashboard).
+     */
+    private boolean isCourier() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null) return false;
+        return auth.getAuthorities().stream()
+                .map(GrantedAuthority::getAuthority)
+                .anyMatch(a -> "COURIER".equals(a) || "ROLE_COURIER".equals(a));
     }
 
     private void assertCustomerOwnsOrderOrAdmin(OrdersRecord order) {
@@ -366,8 +377,12 @@ public class OrderService {
         return OrderResponse.builder()
                 .id(record.getId())
                 .customerId(record.getCustomerId())
+                .senderName(record.getSenderName())
+                .senderPhone(record.getSenderPhone())
                 .pickupAddress(record.getPickupAddress())
                 .pickupPincode(record.getPickupPincode())
+                .receiverName(record.getReceiverName())
+                .receiverPhone(record.getReceiverPhone())
                 .dropoffAddress(record.getDropoffAddress())
                 .dropoffPincode(record.getDropoffPincode())
                 .weightKg(record.getWeightKg())

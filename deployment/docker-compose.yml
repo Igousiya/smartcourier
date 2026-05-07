@@ -10,6 +10,7 @@ volumes:
   kafka-data:
   prometheus-data:
   redis-data:
+  grafana-data:
 
 
 services:
@@ -130,6 +131,22 @@ services:
     networks:
       - smartcourier-net
 
+  # ─────────────────── Grafana ───────────────────
+  grafana:
+    image: grafana/grafana:11.1.4
+    container_name: smartcourier-grafana
+    depends_on:
+      - prometheus
+    ports:
+      - "3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+    volumes:
+      - grafana-data:/var/lib/grafana
+    networks:
+      - smartcourier-net
+
   # ─────────────────── Eureka Server ───────────────────
   registry:
     build:
@@ -154,6 +171,8 @@ services:
       interval: 15s
       timeout: 10s
       retries: 10
+      # Eureka server can take several minutes on cold startup in this stack.
+      start_period: 420s
 
   # ─────────────────── Config Server ───────────────────
   config-server:
@@ -166,6 +185,8 @@ services:
         condition: service_healthy
     environment:
       EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://registry:8761/eureka/
+      EUREKA_INSTANCE_HOSTNAME: config-server
+      EUREKA_INSTANCE_PREFER_IP_ADDRESS: "false"
       JAVA_OPTS: "-Xmx256m -Xms128m"
     ports:
       - "8888:8888"
@@ -197,6 +218,9 @@ services:
       - "18081:18081"
     environment:
       EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://registry:8761/eureka/
+      # Stable Docker DNS for Eureka so lb://gateway and Swagger /v3/api-docs/* resolve (not stale container IPs).
+      EUREKA_INSTANCE_HOSTNAME: gateway
+      EUREKA_INSTANCE_PREFER_IP_ADDRESS: "false"
       SPRING_CONFIG_IMPORT: configserver:http://config-server:8888
       JWT_SECRET: 404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970
       MANAGEMENT_ZIPKIN_TRACING_ENDPOINT: http://zipkin:9411/api/v2/spans
@@ -233,6 +257,9 @@ services:
       SPRING_DATASOURCE_PASSWORD: smartcourier123
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://registry:8761/eureka/
+      # Same pattern as order-service: hostname + no prefer-ip fixes gateway ConnectTimeout to lb://auth-service (e.g. /v3/api-docs/auth).
+      EUREKA_INSTANCE_HOSTNAME: auth-service
+      EUREKA_INSTANCE_PREFER_IP_ADDRESS: "false"
       SPRING_CONFIG_IMPORT: configserver:http://config-server:8888
       JWT_SECRET: 404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970
       MANAGEMENT_ZIPKIN_TRACING_ENDPOINT: http://zipkin:9411/api/v2/spans
@@ -309,6 +336,8 @@ services:
       SPRING_DATA_REDIS_HOST: redis
       SPRING_DATA_REDIS_PORT: 6379
       EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://registry:8761/eureka/
+      EUREKA_INSTANCE_HOSTNAME: pricing-service
+      EUREKA_INSTANCE_PREFER_IP_ADDRESS: "false"
       SPRING_CONFIG_IMPORT: configserver:http://config-server:8888
       JWT_SECRET: 404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970
       MANAGEMENT_ZIPKIN_TRACING_ENDPOINT: http://zipkin:9411/api/v2/spans
@@ -342,6 +371,8 @@ services:
       SPRING_DATASOURCE_PASSWORD: smartcourier123
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://registry:8761/eureka/
+      EUREKA_INSTANCE_HOSTNAME: shipment-service
+      EUREKA_INSTANCE_PREFER_IP_ADDRESS: "false"
       SPRING_CONFIG_IMPORT: configserver:http://config-server:8888
       MANAGEMENT_ZIPKIN_TRACING_ENDPOINT: http://zipkin:9411/api/v2/spans
       JAVA_OPTS: "-Xmx256m -Xms128m"
@@ -375,6 +406,8 @@ services:
       SPRING_DATASOURCE_PASSWORD: smartcourier123
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://registry:8761/eureka/
+      EUREKA_INSTANCE_HOSTNAME: notification-service
+      EUREKA_INSTANCE_PREFER_IP_ADDRESS: "false"
       SPRING_CONFIG_IMPORT: configserver:http://config-server:8888
       MANAGEMENT_ZIPKIN_TRACING_ENDPOINT: http://zipkin:9411/api/v2/spans
       JAVA_OPTS: "-Xmx256m -Xms128m"

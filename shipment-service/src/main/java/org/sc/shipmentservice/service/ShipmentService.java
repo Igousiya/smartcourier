@@ -96,21 +96,23 @@ public class ShipmentService {
      * Paginated shipments for a courier (any status). Used by courier history ({@link #listMyShipmentHistory}).
      */
     public ShipmentDtos.PageResponse<ShipmentDtos.ShipmentResponse> pageShipmentsForCourier(
-            UUID courierId, int page, int size, String status) {
+            UUID courierId, int page, int size, String status, String sort) {
         StringBuilder w = new StringBuilder("courier_id = ?");
         List<Object> binds = new ArrayList<>();
         binds.add(courierId);
         appendStatusFilter(w, binds, status);
-        return fetchShipmentPage(w.toString(), binds, page, size);
+        return fetchShipmentPage(w.toString(), binds, page, size, sort);
     }
 
     /**
-     * Logged-in courier: full work history with optional status filter.
+     * Logged-in courier: full work history with optional status filter and sort direction.
      */
-    public ShipmentDtos.PageResponse<ShipmentDtos.ShipmentResponse> listMyShipmentHistory(int page, int size, String status) {
+    public ShipmentDtos.PageResponse<ShipmentDtos.ShipmentResponse> listMyShipmentHistory(
+            int page, int size, String status, String sort) {
         UUID courierEntityId = security.requireCourierEntityId();
-        log.debug("Courier my-history courierEntityId={} page={} size={} status={}", courierEntityId, page, size, status);
-        return pageShipmentsForCourier(courierEntityId, page, size, status);
+        log.debug("Courier my-history courierEntityId={} page={} size={} status={} sort={}",
+                courierEntityId, page, size, status, sort);
+        return pageShipmentsForCourier(courierEntityId, page, size, status, sort);
     }
 
     /**
@@ -188,10 +190,26 @@ public class ShipmentService {
                 .toList();
     }
 
+    /** Translates frontend sort string (e.g. "createdAt,desc") to a safe SQL ORDER BY clause. */
+    private String resolveSortClause(String sort) {
+        if (sort == null) return "created_at DESC";
+        return switch (sort.trim().toLowerCase()) {
+            case "createdat,asc",  "created_at,asc"  -> "created_at ASC";
+            case "createdat,desc", "created_at,desc" -> "created_at DESC";
+            default -> "created_at DESC";
+        };
+    }
+
     private ShipmentDtos.PageResponse<ShipmentDtos.ShipmentResponse> fetchShipmentPage(
             String whereClause, List<Object> baseBinds, int page, int size) {
+        return fetchShipmentPage(whereClause, baseBinds, page, size, null);
+    }
+
+    private ShipmentDtos.PageResponse<ShipmentDtos.ShipmentResponse> fetchShipmentPage(
+            String whereClause, List<Object> baseBinds, int page, int size, String sort) {
         int safeSize = Math.min(100, Math.max(1, size));
         int p = Math.max(0, page);
+        String orderBy = resolveSortClause(sort);
 
         List<Object> countBinds = new ArrayList<>(baseBinds);
         Record countRow = dsl.fetchOne("select count(*) as cnt from shipment where " + whereClause, countBinds.toArray());
@@ -204,7 +222,7 @@ public class ShipmentService {
         List<ShipmentDtos.ShipmentResponse> content = dsl.fetch(
                         "select * from shipment where "
                                 + whereClause
-                                + " order by created_at desc limit ? offset ?",
+                                + " order by " + orderBy + " limit ? offset ?",
                         listBinds.toArray())
                 .stream()
                 .map(this::mapToResponse)

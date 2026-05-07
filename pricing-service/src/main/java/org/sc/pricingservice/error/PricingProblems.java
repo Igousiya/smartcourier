@@ -37,4 +37,20 @@ public final class PricingProblems {
                 "TARIFF_NOT_FOUND",
                 List.of("tariffId=" + tariffId));
     }
+
+    public static ServiceException earningsNotFound(UUID shipmentId) {
+        return new ServiceException(
+                "No earnings record exists for this shipment yet. Earnings are calculated when a courier is assigned.",
+                HttpStatus.NOT_FOUND,
+                "EARNINGS_NOT_FOUND",
+                List.of("shipmentId=" + shipmentId));
+    }
+
+    public static ServiceException earningsNotVisible(UUID shipmentId) {
+        return new ServiceException(
+                "Earnings for this shipment do not belong to your account.",
+                HttpStatus.FORBIDDEN,
+                "EARNINGS_FORBIDDEN",
+                List.of("shipmentId=" + shipmentId));
+    }
 }

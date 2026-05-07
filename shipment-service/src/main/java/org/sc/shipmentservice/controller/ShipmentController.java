@@ -80,12 +80,13 @@ public class ShipmentController {
 
     @GetMapping("/my/history")
     @PreAuthorize("hasAuthority('COURIER') or hasAuthority('ROLE_COURIER')")
-    @Operation(summary = "My shipment history (courier)", description = "Courier JWT; optional status filter.")
+    @Operation(summary = "My shipment history (courier)", description = "Courier JWT; optional status filter and sort (createdAt,desc | createdAt,asc).")
     public ResponseEntity<ShipmentDtos.PageResponse<ShipmentDtos.ShipmentResponse>> myShipmentHistory(
             @RequestParam(defaultValue = "0") @Min(0) int page,
             @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size,
-            @RequestParam(required = false) String status) {
-        return ResponseEntity.ok(shipmentService.listMyShipmentHistory(page, size, status));
+            @RequestParam(required = false) String status,
+            @RequestParam(defaultValue = "createdAt,desc") String sort) {
+        return ResponseEntity.ok(shipmentService.listMyShipmentHistory(page, size, status, sort));
     }
 
     @GetMapping("/{id}")

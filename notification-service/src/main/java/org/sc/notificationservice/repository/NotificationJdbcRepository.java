@@ -73,6 +73,14 @@ public class NotificationJdbcRepository {
         return list.isEmpty() ? Optional.empty() : Optional.of(list.get(0));
     }
 
+    public long countUnreadForUser(UUID userId) {
+        Long c = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM notification WHERE user_id = :userId AND read_at IS NULL",
+                new MapSqlParameterSource("userId", userId),
+                Long.class);
+        return c == null ? 0 : c;
+    }
+
     public int markReadForUser(UUID id, UUID userId) {
         return jdbc.update(
                 """

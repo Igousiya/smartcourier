@@ -57,7 +57,12 @@ public class OrderCreatedConsumer {
                 log.warn("order.created missing customerId for order {} — pricing row will not be owner-scoped", orderId);
             }
 
-            pricingService.calculateAndPublishPrice(orderId, customerId, weightKg);
+            String pickupPincode  = payload.has("pickupPincode")  && !payload.get("pickupPincode").isNull()
+                    ? payload.get("pickupPincode").asText()  : null;
+            String dropoffPincode = payload.has("dropoffPincode") && !payload.get("dropoffPincode").isNull()
+                    ? payload.get("dropoffPincode").asText() : null;
+
+            pricingService.calculateAndPublishPrice(orderId, customerId, weightKg, pickupPincode, dropoffPincode);
 
             markEventAsProcessed(eventId);
             log.info("Processed order.created event: {} for order: {}", eventId, orderId);

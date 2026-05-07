@@ -94,21 +94,39 @@ public class RoutePricingCalculationService {
         double km = dist.kilometers();
         String mode = props.getDistanceMode().name();
 
+        // ── Rate cards ────────────────────────────────────────────────────────
+        long baseFeeMinor  = props.getBaseFareMinor();
+        long perKmMinor    = props.getPerKmMinor();
+        long perKgMinor    = props.getPerKgMinor();
+
+        // ── Charge components (pre-surge) ─────────────────────────────────────
+        BigDecimal distanceCharge = BigDecimal.valueOf(baseFeeMinor)
+                .add(BigDecimal.valueOf(km).multiply(BigDecimal.valueOf(perKmMinor)));
+        BigDecimal weightCharge = weightKg.multiply(BigDecimal.valueOf(perKgMinor));
+        long distanceChargeMinor = distanceCharge.setScale(0, RoundingMode.HALF_UP).longValue();
+        long weightChargeMinor   = weightCharge.setScale(0, RoundingMode.HALF_UP).longValue();
+
+        // ── Surge ─────────────────────────────────────────────────────────────
         BigDecimal surge = props.getSurgeMultiplier() != null ? props.getSurgeMultiplier() : BigDecimal.ONE;
         boolean surgeApplied = props.isAdvancedPricingEnabled() && surge.compareTo(BigDecimal.ONE) > 0;
 
-        BigDecimal distanceCharge = BigDecimal.valueOf(props.getBaseFareMinor())
-                .add(BigDecimal.valueOf(km).multiply(BigDecimal.valueOf(props.getPerKmMinor())));
-        BigDecimal weightCharge = weightKg.multiply(BigDecimal.valueOf(props.getPerKgMinor()));
-        BigDecimal distanceRounded = distanceCharge.setScale(0, RoundingMode.HALF_UP);
-        BigDecimal weightRounded = weightCharge.setScale(0, RoundingMode.HALF_UP);
-        BigDecimal subtotal = distanceRounded.add(weightRounded);
+        BigDecimal subtotal = BigDecimal.valueOf(distanceChargeMinor + weightChargeMinor);
+        long surgeChargeMinor = 0L;
         if (surgeApplied) {
-            subtotal = subtotal.multiply(surge);
+            BigDecimal surgeAdd = subtotal.multiply(surge.subtract(BigDecimal.ONE));
+            surgeChargeMinor = surgeAdd.setScale(0, RoundingMode.HALF_UP).longValue();
+            subtotal = subtotal.add(BigDecimal.valueOf(surgeChargeMinor));
         }
-        long totalMinor = subtotal.setScale(0, RoundingMode.HALF_UP).longValue();
-        long distanceChargeMinor = distanceRounded.longValue();
-        long weightChargeMinor = weightRounded.longValue();
+        long subtotalBeforeTaxMinor = subtotal.setScale(0, RoundingMode.HALF_UP).longValue();
+
+        // ── Tax (e.g. 18 % GST) ───────────────────────────────────────────────
+        BigDecimal taxRate = props.getTaxRatePercent() != null ? props.getTaxRatePercent() : BigDecimal.ZERO;
+        long taxMinor = subtotal
+                .multiply(taxRate)
+                .divide(BigDecimal.valueOf(100), 0, RoundingMode.HALF_UP)
+                .longValue();
+
+        long totalMinor = subtotalBeforeTaxMinor + taxMinor;
 
         return new RoutePricingResponse(
                 src,
@@ -116,12 +134,19 @@ public class RoutePricingCalculationService {
                 weightKg,
                 km,
                 mode,
+                baseFeeMinor,
+                perKmMinor,
+                perKgMinor,
                 distanceChargeMinor,
                 weightChargeMinor,
-                totalMinor,
-                props.getCurrency(),
                 surgeApplied,
                 surge,
+                surgeChargeMinor,
+                subtotalBeforeTaxMinor,
+                taxRate,
+                taxMinor,
+                totalMinor,
+                props.getCurrency(),
                 false,
                 dist.fallbackUsed());
     }
@@ -137,7 +162,7 @@ public class RoutePricingCalculationService {
         }
         long latencyMs = (System.nanoTime() - startNanos) / 1_000_000L;
         ROUTE_LOG.info(
-                "pricing.calculate.complete outcome=success sourcePincode={} destinationPincode={} weightKg={} latencyMs={} traceId={} spanId={} servedFromCache={} distanceKm={} distanceChargeMinor={} weightChargeMinor={} totalMinor={} distanceFallbackUsed={}",
+                "pricing.calculate.complete outcome=success sourcePincode={} destinationPincode={} weightKg={} latencyMs={} traceId={} spanId={} servedFromCache={} distanceKm={} distanceChargeMinor={} weightChargeMinor={} surgeChargeMinor={} subtotalBeforeTaxMinor={} taxRatePercent={} taxMinor={} totalMinor={} distanceFallbackUsed={}",
                 src,
                 dst,
                 weightKg,
@@ -148,6 +173,10 @@ public class RoutePricingCalculationService {
                 body.distanceKm(),
                 body.distanceChargeMinor(),
                 body.weightChargeMinor(),
+                body.surgeChargeMinor(),
+                body.subtotalBeforeTaxMinor(),
+                body.taxRatePercent(),
+                body.taxMinor(),
                 body.totalMinor(),
                 body.distanceFallbackUsed());
     }

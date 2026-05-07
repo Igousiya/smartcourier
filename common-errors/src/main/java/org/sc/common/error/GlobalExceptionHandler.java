@@ -23,6 +23,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.NoHandlerFoundException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.sql.SQLException;
 import java.time.Instant;
@@ -155,6 +156,22 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.NOT_FOUND)
                 .body(build(HttpStatus.NOT_FOUND.value(), "NOT_FOUND",
                         "No handler for " + ex.getHttpMethod() + " " + ex.getRequestURL(), List.of()));
+    }
+
+    /**
+     * Browsers request {@code /favicon.ico} on every origin; API apps usually have no static resource there.
+     * Without this handler, Spring MVC 6 throws here and the generic {@link Exception} handler logs a false "INTERNAL_SERVER_ERROR".
+     */
+    @ExceptionHandler(NoResourceFoundException.class)
+    public ResponseEntity<?> handleNoResourceFound(NoResourceFoundException ex) {
+        String path = ex.getResourcePath();
+        if (path != null && path.endsWith("favicon.ico")) {
+            return ResponseEntity.noContent().build();
+        }
+        log.debug("No static resource: {}", path);
+        return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(build(HttpStatus.NOT_FOUND.value(), "NOT_FOUND",
+                        "No static resource for " + path, List.of()));
     }
 
     @ExceptionHandler(IllegalArgumentException.class)

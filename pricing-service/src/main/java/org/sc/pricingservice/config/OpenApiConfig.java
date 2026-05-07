@@ -19,14 +19,15 @@ public class OpenApiConfig {
                         .title("Pricing Service API")
                         .version("v1")
                         .description("""
-                                **Service:** `pricing-service` — tariff CRUD (admin), order pricing lookup, and **public** route quotes.
+                                **Service:** `pricing-service` — tariff CRUD (admin), order pricing lookup, **public** route quotes, and **authenticated** quotes with persisted sender/receiver.
 
-                                **Security:** Bearer JWT on admin and order-pricing routes. **`GET /api/v1/pricing/calculate`** is **public** (no JWT); rate-limited per IP; Redis-cached by PIN pair and weight.
+                                **Security:** Bearer JWT on admin, order-pricing, and **`POST /api/v1/pricing/calculate`**. **`GET /api/v1/pricing/calculate`** is **public** (no JWT); rate-limited per IP; Redis-cached by PIN pair and weight.
 
                                 **Money:** Fee fields are **minor units** (e.g. cents/paise), non-negative **Long** (`@Min(0)`).
 
                                 **Endpoints**
                                 - `GET /api/v1/pricing/calculate?sourcePincode=&destinationPincode=&weightKg=` — public route quote (Indian PINs, weight kg, distance + weight + fare).
+                                - `POST /api/v1/pricing/calculate` — **Bearer JWT**; JSON body with `sender` / `receiver` each `name`, `phone`, `address`, `pincode`, plus `weightKg`; returns `quoteId` + `pricing`; row stored in `route_pricing_quote`.
                                 - `GET /api/v1/pricing/tariffs` — list tariffs (**ADMIN**).
                                 - `GET /api/v1/pricing/tariffs/{id}` — tariff by id (**ADMIN**).
                                 - `POST /api/v1/pricing/tariffs` — create tariff (**ADMIN**); optional `currency` max **8** chars; `effectiveFrom` defaults to now if omitted.

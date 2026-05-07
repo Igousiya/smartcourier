@@ -36,6 +36,18 @@ public class PricingRouteProperties {
 
     private String currency = "INR";
 
+    /**
+     * Tax rate applied to the shipment subtotal (after surge), e.g. 18.0 for 18% GST.
+     * Set to 0 to disable tax.
+     */
+    private BigDecimal taxRatePercent = new BigDecimal("18.0");
+
+    /**
+     * Fraction of the order subtotal (before tax) that is paid to the courier as gross earnings.
+     * E.g. 65.0 means the courier earns 65 % and the platform keeps 35 %.
+     */
+    private BigDecimal courierSharePercent = new BigDecimal("65.0");
+
     public enum DistanceMode {
         HAVERSINE,
         MOCK
